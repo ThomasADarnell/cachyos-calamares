@@ -130,15 +130,35 @@ loadLocales( const QString& localeGenPath )
     auto it = std::remove_if( localeGenLines.begin(), localeGenLines.end(), notUtf8 );
     localeGenLines.erase( it, localeGenLines.end() );
 
-    // We strip " UTF-8" from "en_US.UTF-8 UTF-8" because it's redundant redundant.
-    // Also simplify whitespace.
+    // Normalize "<locale> UTF-8" lines to canonical locale names.
+    // Examples: "en_US.UTF-8 UTF-8" -> "en_US.UTF-8", "en_IN UTF-8" -> "en_IN.UTF-8".
     auto unredundant = []( QString& s )
     {
-        if ( s.endsWith( " UTF-8" ) )
-        {
-            s.chop( 6 );
-        }
         s = s.simplified();
+
+        const auto parts = s.split( ' ', Qt::SkipEmptyParts );
+        const bool hasUtf8Token
+            = parts.size() == 2
+            && ( parts.at( 1 ).compare( "UTF-8", Qt::CaseInsensitive ) == 0
+                 || parts.at( 1 ).compare( "utf8", Qt::CaseInsensitive ) == 0 );
+
+        if ( hasUtf8Token )
+        {
+            QString localeName = parts.at( 0 );
+            if ( !localeName.contains( '.' ) )
+            {
+                const int modifierIndex = localeName.indexOf( '@' );
+                if ( modifierIndex >= 0 )
+                {
+                    localeName.insert( modifierIndex, ".UTF-8" );
+                }
+                else
+                {
+                    localeName.append( ".UTF-8" );
+                }
+            }
+            s = localeName;
+        }
     };
     std::for_each( localeGenLines.begin(), localeGenLines.end(), unredundant );
     cDebug() << o << "After filtering" << localeGenLines.length() << "lines";
